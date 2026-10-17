@@ -1653,9 +1653,11 @@
               tono: 'warn',
               texto: `Datos: ${plural(problemas, 'problema', 'problemas')}`,
             }
-          : (s.caidas || []).length
-            ? { tono: 'amber', texto: 'Datos: fuentes con menos promos' }
-            : { tono: '', texto: 'Datos al día' };
+          : (s.cobertura || []).some((c) => c.incompleta)
+            ? { tono: 'amber', texto: 'Datos: fuentes leídas a medias' }
+            : (s.caidas || []).length
+              ? { tono: 'amber', texto: 'Datos: fuentes con menos promos' }
+              : { tono: '', texto: 'Datos al día' };
         return { fases, esperando, conFallas, sinCorrerLista, bien, fallas, resumen };
       }
 
@@ -1781,6 +1783,51 @@
               ]),
             ),
           );
+
+        // Cobertura (17/10/2026): lo que la fuente dice publicar contra lo que leímos. BBVA publicaba
+        // 1.111 y leíamos la mitad sin que nada fallara; debajo del 90% se marca.
+        const cobertura = s.cobertura || [];
+        cuerpo.append(
+          el('div', { class: 'subhead', text: 'Cobertura de las fuentes · última corrida' }),
+        );
+        if (!cobertura.length)
+          cuerpo.append(vacio('Ninguna fuente informó su total en los últimos 3 días.'));
+        else {
+          const incompletas = cobertura.filter((c) => c.incompleta).length;
+          cuerpo.append(
+            vacio(
+              incompletas
+                ? `${plural(incompletas, 'fuente leída', 'fuentes leídas')} por debajo del 90% de lo que publica. Revisar el scraper.`
+                : 'Todas las fuentes que informan su total se leyeron completas.',
+            ),
+          );
+          cuerpo.append(
+            tabla(
+              [['Fuente'], ['Publica', 1], ['Leímos', 1], ['%', 1]],
+              cobertura.map((c) => [
+                el(
+                  'div',
+                  {},
+                  el('div', { class: 'issue-title', text: c.fuente }),
+                  el('div', {
+                    class: 'issue-meta',
+                    text: `${c.banco_tarjeta || '—'} · fase ${c.fase} · ${fechaHora(c.corrida)}`,
+                  }),
+                ),
+                [num(c.publicados), 1],
+                [num(c.leidos), 1],
+                (() => {
+                  const b = el('span', {
+                    class: c.incompleta ? 'badge amber tnum' : 'badge tnum',
+                    text: porcentaje(c.porcentaje),
+                  });
+                  b.dataset.n = '1';
+                  return b;
+                })(),
+              ]),
+            ),
+          );
+        }
 
         // Lo que cada fuente descartó en su última corrida (02/10/2026): medios que la app no tiene,
         // vencidas, sin días… Sirve para ver qué medio sumar o qué parser mejorar.
@@ -2089,6 +2136,28 @@
               { producto: 'Mercado Pago', activas: 230 },
               { producto: 'Clarín 365', activas: 180 },
               { producto: 'Prex', activas: 11 },
+            ],
+            cobertura: [
+              {
+                fase: 'bancos_2',
+                fuente: 'bbva',
+                banco_tarjeta: 'BBVA Visa',
+                corrida: hace(0.2),
+                publicados: 1111,
+                leidos: 560,
+                porcentaje: 50,
+                incompleta: true,
+              },
+              {
+                fase: 'bancos_3',
+                fuente: 'galicia',
+                banco_tarjeta: 'Galicia Visa',
+                corrida: hace(0.3),
+                publicados: 675,
+                leidos: 675,
+                porcentaje: 100,
+                incompleta: false,
+              },
             ],
             omitidas: [
               {
