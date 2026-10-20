@@ -760,6 +760,10 @@
           background-position: -200% 0;
         }
       }
+      .ambientes {
+        display: inline-flex;
+        gap: 4px;
+      }
       .demo {
         background: #ffc845;
         color: #0b1512;
@@ -811,7 +815,38 @@
 
     <script>
       'use strict';
-      const API = 'https://pjyipjmjukuoasovpiug.supabase.co/functions/v1/panel-metricas';
+      // Ambientes (20/10/2026): Producción lee la base de producción (solo lo que vino de las tiendas
+      // desde el lanzamiento: vistas `_prod`); Pruebas, la base del ambiente de pruebas (la app
+      // "Ahorr-AR Pruebas").
+      const AMBIENTES = {
+        produccion: {
+          nombre: 'Producción',
+          api: 'https://pjyipjmjukuoasovpiug.supabase.co/functions/v1/panel-metricas?entorno=produccion',
+        },
+        pruebas: {
+          nombre: 'Pruebas',
+          api: 'https://qrqohbppcbjnusgilgyg.supabase.co/functions/v1/panel-metricas?entorno=pruebas',
+        },
+      };
+      const KEY_AMBIENTE = 'ahorrar.panel.ambiente';
+      function leerAmbiente() {
+        try {
+          const a = localStorage.getItem(KEY_AMBIENTE);
+          return a === 'pruebas' ? 'pruebas' : 'produccion';
+        } catch {
+          return 'produccion';
+        }
+      }
+      let ambiente = leerAmbiente();
+      function cambiarAmbiente(a) {
+        ambiente = a;
+        try {
+          localStorage.setItem(KEY_AMBIENTE, a);
+        } catch {
+          // Sin almacenamiento: vale para esta visita.
+        }
+        cargar();
+      }
       const KEY = 'ahorrar.panel.clave';
       const app = document.getElementById('app');
       const meta = document.getElementById('meta');
@@ -975,7 +1010,10 @@
         if (!clave) return login();
         cargando();
         try {
-          const res = await fetch(API, { headers: { 'x-panel-clave': clave }, cache: 'no-store' });
+          const res = await fetch(AMBIENTES[ambiente].api, {
+            headers: { 'x-panel-clave': clave },
+            cache: 'no-store',
+          });
           if (res.status === 401) {
             guardarClave(null);
             return login('La clave no es correcta.');
@@ -997,6 +1035,22 @@
             ),
           );
         }
+      }
+
+      /** Selector de ambiente: Producción | Pruebas. */
+      function selectorAmbiente() {
+        return el(
+          'span',
+          { class: 'ambientes', role: 'group', 'aria-label': 'Ambiente' },
+          ...Object.entries(AMBIENTES).map(([id, a]) =>
+            el('button', {
+              class: 'btn' + (id === ambiente ? ' primary' : ''),
+              text: a.nombre,
+              'aria-pressed': String(id === ambiente),
+              onclick: () => id !== ambiente && cambiarAmbiente(id),
+            }),
+          ),
+        );
       }
 
       function barraSuperior(d, estado) {
@@ -1029,6 +1083,7 @@
           },
         });
         meta.replaceChildren(
+          demo ? null : selectorAmbiente(),
           chip,
           stamp,
           el('span', { style: 'display:flex;gap:8px' }, actualizar, demo ? null : salir),
