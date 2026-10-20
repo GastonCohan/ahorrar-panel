@@ -815,9 +815,9 @@
 
     <script>
       'use strict';
-      // Ambientes (20/10/2026): Producción lee la base de producción (solo lo que vino de las tiendas
-      // desde el lanzamiento: vistas `_prod`); Pruebas, la base del ambiente de pruebas (la app
-      // "Ahorr-AR Pruebas").
+      // Ambientes (20/10/2026), los dos sobre la base de producción: Producción muestra solo lo que
+      // vino de las tiendas desde que cada una publicó (vistas `_prod`); Pruebas, todo, como antes
+      // (testers, web y tiendas).
       const AMBIENTES = {
         produccion: {
           nombre: 'Producción',
@@ -825,7 +825,7 @@
         },
         pruebas: {
           nombre: 'Pruebas',
-          api: 'https://qrqohbppcbjnusgilgyg.supabase.co/functions/v1/panel-metricas?entorno=pruebas',
+          api: 'https://pjyipjmjukuoasovpiug.supabase.co/functions/v1/panel-metricas?entorno=pruebas',
         },
       };
       const KEY_AMBIENTE = 'ahorrar.panel.ambiente';
