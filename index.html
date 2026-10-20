@@ -794,6 +794,7 @@
       <nav class="nav" id="nav" hidden aria-label="Secciones">
         <div class="nav-inner">
           <a href="#resumen">Resumen</a>
+          <a href="#producto">Producto</a>
           <a href="#uso">Uso</a>
           <a href="#retencion">Retención</a>
           <a href="#datos">Calidad de datos</a>
@@ -894,6 +895,14 @@
         reporte_enviado: 'Reportes enviados',
         comercio_buscado: 'Comercios buscados',
         comercio_abierto: 'Comercios abiertos',
+        onboarding_paso: 'Pasos de la bienvenida',
+        pantalla: 'Pantallas vistas',
+        aviso_abierto: 'Avisos tocados',
+        promo_compartida: 'Promos compartidas',
+        comercio_seguido: 'Comercios seguidos',
+        comercio_dejado: 'Dejaron de seguir',
+        medio_quitado: 'Medios quitados',
+        resena_pedida: 'Reseña pedida',
       };
       const MOTIVOS = {
         no_aplicaron: 'No aplicó',
@@ -1048,6 +1057,7 @@
               graficoActivos(d.diarios),
             ),
           ),
+          solapaProducto(d.producto),
           solapa(
             'uso',
             encabezado('uso', 'Uso', 'Últimos 30 días'),
@@ -1126,6 +1136,306 @@
           ),
         );
         seguirSecciones();
+      }
+
+      // ——— Producto (19/10/2026, decisiones/0014): embudo, North Star, sesiones, cohortes y
+      // campañas, con los eventos uno por uno. ———
+
+      const DESDE = {
+        top1: 'TOP 1 del inicio',
+        lista: 'Lista del inicio',
+        busqueda: 'Buscador',
+        aviso: 'Aviso diario',
+        semana: 'Tu semana',
+        seguidos: 'Comercios que sigue',
+        comparacion: 'Comparación del detalle',
+        enlace: 'Link compartido',
+        otra: 'Otra',
+        sin_dato: 'Versión anterior de la app',
+      };
+
+      /** El North Star: instalaciones por semana que abrieron al menos un descuento. */
+      function northStar(rows) {
+        if (!rows || !rows.length) return vacio();
+        const [ultima, anterior] = rows;
+        const delta =
+          anterior && Number(anterior.abrieron_promo)
+            ? Math.round(
+                ((Number(ultima.abrieron_promo) - Number(anterior.abrieron_promo)) /
+                  Number(anterior.abrieron_promo)) *
+                  100,
+              )
+            : null;
+        const pct = (r) =>
+          Number(r.activas) ? Math.round((Number(r.abrieron_promo) / Number(r.activas)) * 100) : 0;
+        return el(
+          'div',
+          {},
+          el(
+            'div',
+            { class: 'health-summary' },
+            el(
+              'div',
+              {},
+              el('b', { class: 'tnum', text: num(ultima.abrieron_promo) }),
+              el('span', { text: 'Abrieron un descuento esta semana' }),
+            ),
+            el(
+              'div',
+              {},
+              el('b', {
+                class: 'tnum',
+                text: delta == null ? '—' : (delta > 0 ? '+' : '') + delta + '%',
+                style: delta == null ? '' : delta >= 0 ? 'color:var(--ok)' : 'color:var(--warn)',
+              }),
+              el('span', { text: 'Contra la semana anterior' }),
+            ),
+            el(
+              'div',
+              {},
+              el('b', { class: 'tnum', text: porcentaje(pct(ultima)) }),
+              el('span', { text: 'De los activos de la semana' }),
+            ),
+          ),
+          tabla(
+            [['Semana del'], ['Abrieron un descuento', 1], ['Activos', 1], ['%', 1]],
+            rows.slice(0, 8).map((r) => [
+              [fechaLarga(r.semana), 0, 'strong'],
+              [num(r.abrieron_promo), 1],
+              [num(r.activas), 1],
+              [porcentaje(pct(r)), 1],
+            ]),
+          ),
+        );
+      }
+
+      /** El embudo de activación: de las nuevas, cuántas llegan a cada paso (suma de 30 días). */
+      function embudo(rows) {
+        if (!rows || !rows.length) return vacio();
+        const ultimos = rows.slice(0, 30);
+        const suma = (k) => ultimos.reduce((a, r) => a + Number(r[k] || 0), 0);
+        const pasos = [
+          ['Instalaciones nuevas', suma('nuevas')],
+          ['Terminaron la bienvenida', suma('bienvenida')],
+          ['Abrieron un descuento (primeros 7 días)', suma('abrio_promo')],
+          ['Volvieron al día siguiente', suma('volvio_d1')],
+          ['Volvieron en la 2.ª semana', suma('volvio_d7')],
+        ];
+        const base = pasos[0][1] || 1;
+        return tabla(
+          [['Paso'], ['Instalaciones', 1], ['% de las nuevas', 1]],
+          pasos.map(([k, n]) => [
+            el(
+              'div',
+              { class: 'barcell' },
+              el('span', { text: k }),
+              el(
+                'div',
+                { class: 'bar' },
+                el('i', { style: `width:${((n / base) * 100).toFixed(1)}%` }),
+              ),
+            ),
+            [num(n), 1],
+            [porcentaje(Math.round((n / base) * 100)), 1],
+          ]),
+        );
+      }
+
+      function pasosBienvenida(rows) {
+        if (!rows || !rows.length) return vacio();
+        const NOMBRES_PASO = {
+          paso_1: 'Paso 1 · Bienvenida',
+          paso_2: 'Paso 2 · ¿Con qué pagás?',
+          paso_3: 'Paso 3 · Nombre y términos',
+          completa: 'Terminaron',
+        };
+        const orden = ['paso_1', 'paso_2', 'paso_3', 'completa'];
+        const lista = orden
+          .map((p) => [NOMBRES_PASO[p], Number(rows.find((r) => r.paso === p)?.instalaciones || 0)])
+          .filter(([, n]) => n > 0);
+        if (!lista.length) return vacio();
+        // El % es de los que vieron el paso 1 (no del total de filas).
+        const base = lista[0][1] || 1;
+        return el(
+          'div',
+          {},
+          tabla(
+            [['Paso'], ['Instalaciones', 1], ['% del paso 1', 1]],
+            lista.map(([k, n]) => [
+              el(
+                'div',
+                { class: 'barcell' },
+                el('span', { text: k }),
+                el(
+                  'div',
+                  { class: 'bar' },
+                  el('i', { style: `width:${((n / base) * 100).toFixed(1)}%` }),
+                ),
+              ),
+              [num(n), 1],
+              [porcentaje(Math.round((n / base) * 100)), 1],
+            ]),
+          ),
+          el('p', {
+            class: 'empty',
+            text: 'Solo cuenta a quien aceptó los términos (antes no sale ningún dato del teléfono).',
+          }),
+        );
+      }
+
+      function promoDesde(rows) {
+        if (!rows || !rows.length) return vacio();
+        return barras(
+          rows.map((r) => [DESDE[r.desde] || r.desde, Number(r.aperturas)]),
+          'Desde',
+        );
+      }
+
+      function funciones(rows) {
+        if (!rows || !rows.length) return vacio();
+        return tabla(
+          [
+            ['Evento'],
+            ['Instalaciones 7 días', 1],
+            ['Instalaciones 30 días', 1],
+            ['Veces 30 días', 1],
+          ],
+          rows.map((r) => [
+            [NOMBRES[r.evento] || r.evento, 0, 'strong'],
+            [num(r.instalaciones_7d), 1],
+            [num(r.instalaciones_30d), 1],
+            [num(r.veces_30d), 1],
+          ]),
+        );
+      }
+
+      function sesiones(rows) {
+        if (!rows || !rows.length) return vacio();
+        const dur = (s) => {
+          const n = Number(s || 0);
+          return n < 60 ? `${n} s` : `${Math.floor(n / 60)} min ${n % 60} s`;
+        };
+        return tabla(
+          [
+            ['Día'],
+            ['Sesiones', 1],
+            ['Por usuario', 1],
+            ['Duración mediana', 1],
+            ['Eventos por sesión', 1],
+          ],
+          rows.slice(0, 14).map((r) => [
+            [fechaLarga(r.dia), 0, 'strong'],
+            [num(r.sesiones), 1],
+            [String(r.por_instalacion).replace('.', ','), 1],
+            [dur(r.mediana_segundos), 1],
+            [String(r.eventos_por_sesion).replace('.', ','), 1],
+          ]),
+        );
+      }
+
+      function cohortes(rows) {
+        if (!rows || !rows.length) return vacio();
+        return tabla(
+          [
+            ['Instalados la semana del'],
+            ['Nuevos', 1],
+            ['Sem. 1', 1],
+            ['Sem. 2', 1],
+            ['Sem. 4', 1],
+            ['Sem. 8', 1],
+          ],
+          rows
+            .slice(0, 12)
+            .map((r) => [
+              [fechaLarga(r.cohorte), 0, 'strong'],
+              [num(r.instalaciones), 1],
+              celdaRetencion(r.s1),
+              celdaRetencion(r.s2),
+              celdaRetencion(r.s4),
+              celdaRetencion(r.s8),
+            ]),
+        );
+      }
+
+      function campanas(rows) {
+        if (!rows || !rows.length)
+          return vacio(
+            'Todavía no hay clics. Cada video o anuncio lleva su link: …/abrir/?c=tiktok-v72',
+          );
+        return tabla(
+          [
+            ['Campaña'],
+            ['Clics 30 días', 1],
+            ['7 días', 1],
+            ['iPhone', 1],
+            ['Android', 1],
+            ['Último', 1],
+          ],
+          rows.map((r) => [
+            [r.campana, 0, 'strong'],
+            [num(r.clics), 1],
+            [num(r.clics_7d), 1],
+            [num(r.ios), 1],
+            [num(r.android), 1],
+            [fechaLarga(r.ultimo_dia), 1],
+          ]),
+        );
+      }
+
+      function solapaProducto(p) {
+        const datos = p || {};
+        return solapa(
+          'producto',
+          encabezado(
+            'producto',
+            'Producto',
+            'Embudo, uso y campañas, con cada evento (desde el 19/10/2026)',
+          ),
+          tarjeta(
+            'North Star',
+            'Instalaciones que abrieron al menos un descuento, por semana',
+            northStar(datos.northStar),
+          ),
+          el(
+            'div',
+            { class: 'grid g2' },
+            tarjeta(
+              'Embudo de activación',
+              'Instalaciones nuevas de los últimos 30 días',
+              embudo(datos.embudo),
+            ),
+            tarjeta(
+              'Bienvenida',
+              'Hasta qué paso llega la gente, últimos 30 días',
+              pasosBienvenida(datos.onboarding),
+            ),
+          ),
+          el(
+            'div',
+            { class: 'grid g2' },
+            tarjeta(
+              'Desde dónde abren los descuentos',
+              'Últimos 30 días',
+              promoDesde(datos.promoDesde),
+            ),
+            tarjeta(
+              'Campañas',
+              'Clics en la página de descarga por campaña',
+              campanas(datos.campanas),
+            ),
+          ),
+          tarjeta('Sesiones', 'Cada uso de la app, por día', sesiones(datos.sesiones)),
+          tarjeta(
+            'Cohortes semanales',
+            '% de cada semana de instalación que sigue activa',
+            cohortes(datos.cohortes),
+          ),
+          tarjeta(
+            'Uso de cada función',
+            'Instalaciones distintas que la usaron',
+            funciones(datos.funciones),
+          ),
+        );
       }
 
       function encabezado(id, titulo, sub) {
@@ -1982,8 +2292,118 @@
           const d = new Date(Date.now() - (89 - i) * 86400000).toISOString().slice(0, 10);
           return { dia: d, activos: Math.round(200 + i * 40 + Math.sin(i / 3) * 90) };
         });
+        const semanas = Array.from({ length: 8 }, (_, i) =>
+          new Date(Date.now() - (i * 7 + 1) * 86400000).toISOString().slice(0, 10),
+        );
         return {
           generado: new Date().toISOString(),
+          producto: {
+            northStar: semanas.map((s, i) => ({
+              semana: s,
+              abrieron_promo: 4200 - i * 380,
+              activas: 7100 - i * 520,
+            })),
+            embudo: dias.slice(-30).map((d) => ({
+              dia: d.dia,
+              nuevas: 180,
+              bienvenida: 150,
+              abrio_promo: 112,
+              volvio_d1: 74,
+              volvio_d7: 41,
+            })),
+            onboarding: [
+              { paso: 'paso_1', instalaciones: 5400 },
+              { paso: 'paso_2', instalaciones: 5100 },
+              { paso: 'paso_3', instalaciones: 4600 },
+              { paso: 'completa', instalaciones: 4500 },
+            ],
+            promoDesde: [
+              { desde: 'top1', aperturas: 9800 },
+              { desde: 'busqueda', aperturas: 8700 },
+              { desde: 'lista', aperturas: 6100 },
+              { desde: 'aviso', aperturas: 2300 },
+              { desde: 'comparacion', aperturas: 1400 },
+              { desde: 'semana', aperturas: 900 },
+              { desde: 'seguidos', aperturas: 600 },
+              { desde: 'enlace', aperturas: 200 },
+            ],
+            campanas: [
+              {
+                campana: 'tiktok-v72',
+                clics: 3120,
+                clics_7d: 1980,
+                ios: 1210,
+                android: 1910,
+                ultimo_dia: dias[89].dia,
+              },
+              {
+                campana: 'reels-v72',
+                clics: 1450,
+                clics_7d: 800,
+                ios: 520,
+                android: 930,
+                ultimo_dia: dias[89].dia,
+              },
+              {
+                campana: 'instagram-bio',
+                clics: 640,
+                clics_7d: 210,
+                ios: 280,
+                android: 360,
+                ultimo_dia: dias[88].dia,
+              },
+            ],
+            sesiones: dias
+              .slice(-14)
+              .reverse()
+              .map((d, i) => ({
+                dia: d.dia,
+                sesiones: 5200 - i * 90,
+                por_instalacion: 1.6,
+                mediana_segundos: 95 - i,
+                eventos_por_sesion: 7.4,
+              })),
+            cohortes: semanas.map((s, i) => ({
+              cohorte: s,
+              instalaciones: 1200 + i * 40,
+              s1: i >= 1 ? 46 : null,
+              s2: i >= 2 ? 38 : null,
+              s4: i >= 4 ? 31 : null,
+              s8: null,
+            })),
+            funciones: [
+              {
+                evento: 'promo_abierta',
+                instalaciones_7d: 4200,
+                instalaciones_30d: 9100,
+                veces_30d: 30000,
+              },
+              {
+                evento: 'busqueda',
+                instalaciones_7d: 3900,
+                instalaciones_30d: 8800,
+                veces_30d: 21000,
+              },
+              {
+                evento: 'aviso_abierto',
+                instalaciones_7d: 1100,
+                instalaciones_30d: 2600,
+                veces_30d: 4100,
+              },
+              {
+                evento: 'comercio_seguido',
+                instalaciones_7d: 600,
+                instalaciones_30d: 1500,
+                veces_30d: 2100,
+              },
+              {
+                evento: 'promo_compartida',
+                instalaciones_7d: 300,
+                instalaciones_30d: 700,
+                veces_30d: 900,
+              },
+            ],
+          },
           diarios: dias,
           semanales: [
             { semana: dias[85].dia, activos: 9800 },
