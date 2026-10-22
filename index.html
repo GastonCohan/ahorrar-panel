@@ -1102,6 +1102,13 @@
             encabezado('resumen', 'Resumen', 'Usuarios activos y retención'),
             kpis(d),
             tarjeta(
+              'Instalaciones',
+              d.entorno === 'produccion'
+                ? 'Instalaciones distintas que abrieron la app desde que salió en cada tienda'
+                : 'Instalaciones distintas que abrieron la app, con las de prueba',
+              contadorInstalaciones(d.plataformas),
+            ),
+            tarjeta(
               'Por plataforma',
               'Instalaciones activas en iPhone y Android',
               plataformas(d.plataformas),
@@ -1615,6 +1622,32 @@
           cuerpo.append(bloque);
         }
         return cuerpo;
+      }
+
+      // Contador de instalaciones (21/10/2026): el período "total" de metricas_plataformas, con la
+      // cuenta por tienda. Son instalaciones que abrieron la app con las estadísticas anónimas
+      // activadas: las descargas exactas las dan App Store Connect y Google Play Console.
+      function contadorInstalaciones(filas) {
+        const total = (filas || []).filter((f) => f.periodo === 'total');
+        if (!total.length)
+          return vacio('No disponible todavía: falta aplicar la migración del contador.');
+        const de = (p) => Number(total.find((f) => f.plataforma === p)?.instalaciones ?? 0);
+        const suma = total.reduce((a, f) => a + Number(f.instalaciones), 0);
+        const item = (etiqueta, valor, nota) =>
+          el(
+            'div',
+            { class: 'card kpi' },
+            el('span', { class: 'kpi-label', text: etiqueta }),
+            el('span', { class: 'kpi-value tnum', text: num(valor) }),
+            el('div', { class: 'kpi-foot' }, el('span', { class: 'kpi-note', text: nota })),
+          );
+        return el(
+          'div',
+          { class: 'grid g3' },
+          item('Total', suma, 'Todas las plataformas'),
+          item('iPhone', de('ios'), suma ? porcentaje(Math.round((de('ios') / suma) * 100)) : '—'),
+          item('Android', de('android'), suma ? porcentaje(Math.round((de('android') / suma) * 100)) : '—'),
+        );
       }
 
       function kpis(d) {
@@ -2562,6 +2595,9 @@
             { periodo: '30_dias', plataforma: 'android', instalaciones: 13900 },
             { periodo: '30_dias', plataforma: 'ios', instalaciones: 6800 },
             { periodo: '30_dias', plataforma: 'sin_dato', instalaciones: 700 },
+            { periodo: 'total', plataforma: 'android', instalaciones: 21400 },
+            { periodo: 'total', plataforma: 'ios', instalaciones: 10300 },
+            { periodo: 'total', plataforma: 'sin_dato', instalaciones: 900 },
           ],
           salud: {
             desde: hace(5),
