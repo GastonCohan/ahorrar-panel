@@ -1198,9 +1198,9 @@
             tarjeta(
               'Instalaciones',
               d.entorno === 'produccion'
-                ? 'Instalaciones distintas que abrieron la app desde que salió en cada tienda'
+                ? 'Descargas en cada tienda desde que salió, y cuántas abrieron la app'
                 : 'Instalaciones distintas que abrieron la app, con las de prueba',
-              contadorInstalaciones(d.plataformas),
+              contadorInstalaciones(d.plataformas, d.tiendas),
             ),
             tarjeta(
               'Por plataforma',
@@ -1721,7 +1721,9 @@
       // Contador de instalaciones (21/10/2026): el período "total" de metricas_plataformas, con la
       // cuenta por tienda. Son instalaciones que abrieron la app con las estadísticas anónimas
       // activadas: las descargas exactas las dan App Store Connect y Google Play Console.
-      function contadorInstalaciones(filas) {
+      // Con las descargas de las tiendas (22/10/2026): el número grande es cuántos la bajaron
+      // según Apple y Google, y abajo cuántos de esos abrieron la app y aceptaron los términos.
+      function contadorInstalaciones(filas, tiendas) {
         const total = (filas || []).filter((f) => f.periodo === 'total');
         if (!total.length)
           return vacio('No disponible todavía: falta aplicar la migración del contador.');
@@ -1735,12 +1737,51 @@
             el('span', { class: 'kpi-value tnum', text: num(valor) }),
             el('div', { class: 'kpi-foot' }, el('span', { class: 'kpi-note', text: nota })),
           );
+        const conTiendas = Array.isArray(tiendas) && tiendas.length > 0;
+        if (!conTiendas)
+          return el(
+            'div',
+            { class: 'grid g3 contador' },
+            item('Total', suma, 'Todas las plataformas'),
+            item(
+              'iPhone',
+              de('ios'),
+              suma ? porcentaje(Math.round((de('ios') / suma) * 100)) : '—',
+            ),
+            item(
+              'Android',
+              de('android'),
+              suma ? porcentaje(Math.round((de('android') / suma) * 100)) : '—',
+            ),
+          );
+        const bajaron = (p) =>
+          tiendas
+            .filter((f) => !p || f.plataforma === p)
+            .reduce((a, f) => a + Number(f.descargas || 0), 0);
+        const hasta = (p) =>
+          tiendas.filter((f) => f.plataforma === p).reduce((m, f) => (f.dia > m ? f.dia : m), '');
+        const nota = (abrieron, descargas) =>
+          `${num(abrieron)} la abrieron` +
+          (descargas ? ` (${porcentaje(Math.round((abrieron / descargas) * 100))})` : '');
+        const dia = (iso) => (iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '—');
         return el(
           'div',
-          { class: 'grid g3 contador' },
-          item('Total', suma, 'Todas las plataformas'),
-          item('iPhone', de('ios'), suma ? porcentaje(Math.round((de('ios') / suma) * 100)) : '—'),
-          item('Android', de('android'), suma ? porcentaje(Math.round((de('android') / suma) * 100)) : '—'),
+          {},
+          el(
+            'div',
+            { class: 'grid g3 contador' },
+            item('Descargas', bajaron(), nota(suma, bajaron())),
+            item('iPhone', bajaron('ios'), nota(de('ios'), bajaron('ios'))),
+            item('Android', bajaron('android'), nota(de('android'), bajaron('android'))),
+          ),
+          el('p', {
+            class: 'kpi-note',
+            style: 'margin-top:10px',
+            text:
+              'Descargas: lo que informan App Store (primeras descargas) y Google Play (usuarios nuevos), ' +
+              `con datos hasta el ${dia(hasta('ios'))} en iPhone y el ${dia(hasta('android'))} en Android. ` +
+              '"La abrieron": abrieron la app y aceptaron los términos.',
+          }),
         );
       }
 
@@ -2692,6 +2733,12 @@
             { periodo: 'total', plataforma: 'android', instalaciones: 21400 },
             { periodo: 'total', plataforma: 'ios', instalaciones: 10300 },
             { periodo: 'total', plataforma: 'sin_dato', instalaciones: 900 },
+          ],
+          tiendas: [
+            { dia: hace(2), plataforma: 'ios', descargas: 7400, redescargas: 300 },
+            { dia: hace(1), plataforma: 'ios', descargas: 5600, redescargas: 210 },
+            { dia: hace(2), plataforma: 'android', descargas: 15800, redescargas: null },
+            { dia: hace(1), plataforma: 'android', descargas: 11200, redescargas: null },
           ],
           salud: {
             desde: hace(5),
