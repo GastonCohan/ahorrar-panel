@@ -1095,11 +1095,19 @@
         );
       }
 
-      async function cargar() {
-        if (demo) return render(datosDemo());
+      // `silencioso` (botón Actualizar, 22/10/2026): sin el esqueleto de carga ni volver arriba; la
+      // página queda como está y solo cambian los números cuando llegan.
+      async function cargar({ silencioso = false } = {}) {
+        if (demo) return render(datosDemo(), { mantenerScroll: silencioso });
         const clave = leerClave();
         if (!clave) return login();
-        cargando();
+        const boton = document.getElementById('btn-actualizar');
+        if (silencioso && boton) {
+          boton.disabled = true;
+          boton.textContent = 'Actualizando…';
+        } else {
+          cargando();
+        }
         try {
           const res = await fetch(AMBIENTES[ambiente].api, {
             headers: { 'x-panel-clave': clave },
@@ -1110,8 +1118,15 @@
             return login('La clave no es correcta.');
           }
           if (!res.ok) throw new Error('El servidor respondió ' + res.status);
-          render(await res.json());
+          render(await res.json(), { mantenerScroll: silencioso });
         } catch (e) {
+          // Si falla al actualizar, se queda lo que ya se veía y el botón avisa.
+          if (silencioso && boton) {
+            boton.disabled = false;
+            boton.textContent = 'Reintentar';
+            boton.title = e.message || 'No se pudo actualizar';
+            return;
+          }
           app.replaceChildren(
             el(
               'div',
@@ -1162,8 +1177,9 @@
         });
         const actualizar = el('button', {
           class: 'btn primary',
+          id: 'btn-actualizar',
           text: 'Actualizar',
-          onclick: cargar,
+          onclick: () => cargar({ silencioso: true }),
         });
         const salir = el('button', {
           class: 'btn',
@@ -1184,7 +1200,8 @@
         );
       }
 
-      function render(d) {
+      function render(d, { mantenerScroll = false } = {}) {
+        const y = scrollY;
         document.getElementById('demo').hidden = !demo;
         nav.hidden = false;
         footer.hidden = false;
@@ -1291,7 +1308,8 @@
             ),
           ),
         );
-        seguirSecciones();
+        seguirSecciones(mantenerScroll);
+        if (mantenerScroll) scrollTo(0, y);
       }
 
       // ——— Producto (19/10/2026, decisiones/0014): embudo, North Star, sesiones, cohortes y
@@ -1627,23 +1645,23 @@
       }
 
       /** Muestra la solapa del link elegido (el hash de la dirección) y oculta las demás. */
-      function seguirSecciones() {
+      function seguirSecciones(mantenerScroll = false) {
         const links = [...nav.querySelectorAll('a')];
         const ids = links.map((a) => a.hash.slice(1));
-        const mostrar = () => {
+        const mostrar = (quieto = false) => {
           const pedido = location.hash.slice(1);
           const id = ids.includes(pedido) ? pedido : ids[0];
           document.querySelectorAll('.tab').forEach((t) => {
             t.hidden = t.id !== 'tab-' + id;
           });
           links.forEach((a) => a.classList.toggle('on', a.hash === '#' + id));
-          scrollTo(0, 0);
+          if (!quieto) scrollTo(0, 0);
         };
         if (!seguirSecciones.activo) {
           seguirSecciones.activo = true;
-          addEventListener('hashchange', mostrar);
+          addEventListener('hashchange', () => mostrar());
         }
-        mostrar();
+        mostrar(mantenerScroll);
       }
 
       // ——— resumen ———
