@@ -764,6 +764,97 @@
         display: inline-flex;
         gap: 4px;
       }
+      /* Contador de instalaciones: siempre en una fila, también en el celular. */
+      .contador {
+        grid-template-columns: repeat(3, 1fr) !important;
+      }
+      /* ——— celular (21/10/2026: "se ve mal desde el cel") ——— */
+      @media (max-width: 640px) {
+        /* La barra arriba ocupaba un cuarto de la pantalla y quedaba fija: en el celular se va con el scroll. */
+        .topbar {
+          position: static;
+        }
+        .topbar-meta {
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+        .ambientes {
+          flex: 1 1 100%;
+        }
+        .ambientes .btn {
+          flex: 1;
+          justify-content: center;
+        }
+        .topbar-meta > span:last-child {
+          margin-left: auto;
+        }
+        /* "Datos: fuentes con menos promos" empujaba toda la página de costado (iPhone, 21/10): se
+           recorta con "…" en el lugar que le queda. */
+        .status-chip {
+          flex: 1 1 0;
+          min-width: 0;
+        }
+        .status-chip span:last-child {
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        /* Por las dudas: nada de la página puede correrse de costado. */
+        html,
+        body {
+          overflow-x: clip;
+        }
+        .btn {
+          min-height: 34px;
+          padding: 0 12px;
+        }
+        .grid {
+          gap: 12px;
+        }
+        .kpi {
+          padding: 12px 14px;
+          gap: 4px;
+        }
+        .kpi-value {
+          font-size: 23px;
+        }
+        .spark {
+          width: 64px;
+        }
+        .contador {
+          gap: 8px;
+        }
+        .contador .kpi {
+          padding: 10px 10px;
+        }
+        .contador .kpi-value {
+          font-size: 19px;
+          letter-spacing: -0.5px;
+        }
+        .contador .kpi-note {
+          font-size: 11px;
+        }
+        /* Tablas: más compactas y las fechas en un renglón (si no entra, se desliza de costado). */
+        .table-wrap {
+          margin: 0 -16px;
+          padding: 0 16px;
+        }
+        table {
+          font-size: 12.5px;
+        }
+        th,
+        td {
+          padding: 8px 6px;
+        }
+        th {
+          font-size: 11.5px;
+        }
+        td:first-child {
+          white-space: nowrap;
+        }
+        .heat {
+          min-width: 44px;
+        }
+      }
       .demo {
         background: #ffc845;
         color: #0b1512;
@@ -1082,11 +1173,14 @@
             login();
           },
         });
+        // Sin filtrar, el null del modo demo se escribía como texto "null".
         meta.replaceChildren(
-          demo ? null : selectorAmbiente(),
-          chip,
-          stamp,
-          el('span', { style: 'display:flex;gap:8px' }, actualizar, demo ? null : salir),
+          ...[
+            demo ? null : selectorAmbiente(),
+            chip,
+            stamp,
+            el('span', { style: 'display:flex;gap:8px' }, actualizar, demo ? null : salir),
+          ].filter(Boolean),
         );
       }
 
@@ -1643,7 +1737,7 @@
           );
         return el(
           'div',
-          { class: 'grid g3' },
+          { class: 'grid g3 contador' },
           item('Total', suma, 'Todas las plataformas'),
           item('iPhone', de('ios'), suma ? porcentaje(Math.round((de('ios') / suma) * 100)) : '—'),
           item('Android', de('android'), suma ? porcentaje(Math.round((de('android') / suma) * 100)) : '—'),
