@@ -1764,22 +1764,41 @@
           `${num(abrieron)} la abrieron` +
           (descargas ? ` (${porcentaje(Math.round((abrieron / descargas) * 100))})` : '');
         const dia = (iso) => (iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '—');
+        // Mientras una tienda no informa (Google tarda en habilitar el acceso), esa plataforma
+        // muestra las que abrieron la app, para no poner un 0 que no es real.
+        const hay = (p) => tiendas.some((f) => f.plataforma === p);
+        const valor = (p) => (hay(p) ? bajaron(p) : de(p));
+        const tienda = { ios: 'App Store', android: 'Google Play' };
+        const plataforma = (etiqueta, p) =>
+          item(
+            etiqueta,
+            valor(p),
+            hay(p)
+              ? nota(de(p), bajaron(p))
+              : `Abrieron la app (${tienda[p]} todavía no informa descargas)`,
+          );
+        const todas = valor('ios') + valor('android');
         return el(
           'div',
           {},
           el(
             'div',
             { class: 'grid g3 contador' },
-            item('Descargas', bajaron(), nota(suma, bajaron())),
-            item('iPhone', bajaron('ios'), nota(de('ios'), bajaron('ios'))),
-            item('Android', bajaron('android'), nota(de('android'), bajaron('android'))),
+            item('Descargas', todas, nota(suma, todas)),
+            plataforma('iPhone', 'ios'),
+            plataforma('Android', 'android'),
           ),
           el('p', {
             class: 'kpi-note',
             style: 'margin-top:10px',
             text:
               'Descargas: lo que informan App Store (primeras descargas) y Google Play (usuarios nuevos), ' +
-              `con datos hasta el ${dia(hasta('ios'))} en iPhone y el ${dia(hasta('android'))} en Android. ` +
+              'con datos hasta el ' +
+              ['ios', 'android']
+                .filter(hay)
+                .map((p) => `${dia(hasta(p))} en ${p === 'ios' ? 'iPhone' : 'Android'}`)
+                .join(' y el ') +
+              '. ' +
               '"La abrieron": abrieron la app y aceptaron los términos.',
           }),
         );
