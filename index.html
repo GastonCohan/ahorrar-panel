@@ -748,6 +748,65 @@
           color: #0a4438;
         }
       }
+      /* avisos push (03/11/2026) */
+      .aviso-form {
+        display: grid;
+        gap: 12px;
+      }
+      .aviso-form label {
+        display: grid;
+        gap: 6px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--ink-2);
+      }
+      .aviso-form input,
+      .aviso-form textarea,
+      .aviso-form select {
+        width: 100%;
+        font: inherit;
+        font-weight: 400;
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: var(--card);
+        color: var(--ink);
+        min-height: 44px;
+      }
+      .aviso-form textarea {
+        min-height: 84px;
+        resize: vertical;
+      }
+      .aviso-form .cuenta {
+        font-weight: 400;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .avisos-lista {
+        display: grid;
+        gap: 10px;
+      }
+      .aviso-preview {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 12px 14px;
+        background: var(--line-2);
+        display: grid;
+        gap: 2px;
+        font-size: 14px;
+      }
+      .aviso-preview .app {
+        font-size: 11px;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+      }
+      .aviso-ok {
+        background: var(--line-2);
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 13px;
+      }
       .skeleton {
         height: 96px;
         border-radius: 12px;
@@ -895,6 +954,7 @@
           <a href="#datos">Calidad de datos</a>
           <a href="#errores">Errores</a>
           <a href="#feedback">Feedback</a>
+          <a href="#avisos">Avisos</a>
         </div>
       </nav>
     </header>
@@ -914,10 +974,12 @@
         produccion: {
           nombre: 'Producción',
           api: 'https://pjyipjmjukuoasovpiug.supabase.co/functions/v1/panel-metricas?entorno=produccion',
+          avisos: 'https://pjyipjmjukuoasovpiug.supabase.co/functions/v1/enviar-aviso',
         },
         pruebas: {
           nombre: 'Pruebas',
           api: 'https://qrqohbppcbjnusgilgyg.supabase.co/functions/v1/panel-metricas?entorno=pruebas',
+          avisos: 'https://qrqohbppcbjnusgilgyg.supabase.co/functions/v1/enviar-aviso',
         },
       };
       const KEY_AMBIENTE = 'ahorrar.panel.ambiente';
@@ -1308,6 +1370,17 @@
               ),
             ),
           ),
+          solapa(
+            'avisos',
+            encabezado(
+              'avisos',
+              'Avisos',
+              ambiente === 'produccion'
+                ? 'Notificación a la app de las tiendas, a todos los que tienen el aviso prendido'
+                : 'Notificación a la app de pruebas: probalo acá antes de mandarlo en Producción',
+            ),
+            solapaAvisos(),
+          ),
         );
         seguirSecciones(mantenerScroll);
         if (mantenerScroll) scrollTo(0, y);
@@ -1610,6 +1683,178 @@
             'Instalaciones distintas que la usaron',
             funciones(datos.funciones),
           ),
+        );
+      }
+
+      // ——— Avisos push (03/11/2026, docs/decisiones/0015) ———
+      const FECHAS_ESPECIALES = {
+        '': 'El inicio de la app',
+        cyber_monday: 'Buscar: Cyber Monday',
+        black_friday: 'Buscar: Black Friday',
+        navidad: 'Buscar: Navidad',
+        hot_sale: 'Buscar: Hot Sale',
+        dia_de_la_madre: 'Buscar: Día de la Madre',
+        dia_del_padre: 'Buscar: Día del Padre',
+        dia_del_nino: 'Buscar: Día de las Infancias',
+        dia_del_amigo: 'Buscar: Día del Amigo',
+        san_valentin: 'Buscar: San Valentín',
+        vuelta_a_clases: 'Buscar: Vuelta a clases',
+      };
+
+      async function pedirAvisos(opciones = {}) {
+        const res = await fetch(AMBIENTES[ambiente].avisos, {
+          ...opciones,
+          headers: { 'x-panel-clave': leerClave(), 'Content-Type': 'application/json' },
+          cache: 'no-store',
+        });
+        const datos = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(datos.error || 'El servidor respondió ' + res.status);
+        return datos;
+      }
+
+      function solapaAvisos() {
+        const cont = el('div', { class: 'grid g2' }, el('div', { class: 'skeleton' }));
+        if (demo) {
+          cont.replaceChildren(tarjeta(null, null, vacio('En la demo no se mandan avisos.')));
+          return cont;
+        }
+        const mostrar = (d) =>
+          cont.replaceChildren(
+            formularioAviso(d, () => pedirAvisos().then(mostrar)),
+            historialAvisos(d.historial),
+          );
+        pedirAvisos()
+          .then(mostrar)
+          .catch((e) =>
+            cont.replaceChildren(
+              tarjeta(
+                null,
+                null,
+                el('div', { class: 'error-box', text: e.message || 'No se pudo cargar.' }),
+              ),
+            ),
+          );
+        return cont;
+      }
+
+      function formularioAviso(d, recargar) {
+        const total = d.destinatarios.total;
+        const nombre = AMBIENTES[ambiente].nombre;
+        const titulo = el('input', {
+          maxlength: '65',
+          placeholder: 'Último día del Cyber Monday 💻',
+        });
+        const cuerpo = el('textarea', {
+          maxlength: '180',
+          placeholder: 'Entrá y mirá los descuentos que te tocan con tus tarjetas.',
+        });
+        const destino = el(
+          'select',
+          {},
+          ...Object.entries(FECHAS_ESPECIALES).map(([v, t]) => el('option', { value: v, text: t })),
+        );
+        const cuentaTitulo = el('span', { class: 'cuenta' });
+        const cuentaCuerpo = el('span', { class: 'cuenta' });
+        const prevTitulo = el('strong');
+        const prevCuerpo = el('span');
+        const estado = el('div');
+        const enviar = el('button', { type: 'submit', class: 'submit' });
+        function actualizar() {
+          cuentaTitulo.textContent = `${titulo.value.length}/65`;
+          cuentaCuerpo.textContent = `${cuerpo.value.length}/180`;
+          prevTitulo.textContent = titulo.value || 'Título';
+          prevCuerpo.textContent = cuerpo.value || 'Texto del aviso';
+          enviar.disabled = !titulo.value.trim() || !cuerpo.value.trim() || total === 0;
+          enviar.textContent =
+            total === 0
+              ? 'Todavía no hay teléfonos registrados'
+              : `Enviar a ${plural(total, 'teléfono', 'teléfonos')} (${nombre})`;
+        }
+        titulo.addEventListener('input', actualizar);
+        cuerpo.addEventListener('input', actualizar);
+        async function mandar(e) {
+          e.preventDefault();
+          const ok = confirm(
+            `¿Mandar este aviso a ${plural(total, 'teléfono', 'teléfonos')} en ${nombre}?\n\n` +
+              `${titulo.value}\n${cuerpo.value}\n\nNo se puede deshacer.`,
+          );
+          if (!ok) return;
+          enviar.disabled = true;
+          enviar.textContent = 'Enviando…';
+          try {
+            const r = await pedirAvisos({
+              method: 'POST',
+              body: JSON.stringify({
+                titulo: titulo.value,
+                cuerpo: cuerpo.value,
+                fecha: destino.value,
+                destinatarios: total,
+              }),
+            });
+            alert(
+              `Aviso enviado: ${plural(r.aceptados, 'teléfono lo recibió', 'teléfonos lo recibieron')}` +
+                (r.errores ? `, ${plural(r.errores, 'con error', 'con error')}.` : '.'),
+            );
+            recargar();
+          } catch (err) {
+            estado.replaceChildren(el('div', { class: 'error-box', text: err.message }));
+            actualizar();
+          }
+        }
+        const form = el(
+          'form',
+          { class: 'aviso-form', onsubmit: mandar },
+          el('label', {}, el('span', {}, 'Título ', cuentaTitulo), titulo),
+          el('label', {}, el('span', {}, 'Texto ', cuentaCuerpo), cuerpo),
+          el('label', {}, 'Al tocarlo abre', destino),
+          el(
+            'div',
+            { class: 'aviso-preview', 'aria-label': 'Vista previa' },
+            el('span', { class: 'app', text: 'Ahorr-AR · ahora' }),
+            prevTitulo,
+            prevCuerpo,
+          ),
+          estado,
+          enviar,
+        );
+        actualizar();
+        return tarjeta(
+          'Nuevo aviso',
+          `Le llega a ${plural(total, 'teléfono', 'teléfonos')}: ${num(d.destinatarios.ios)} iPhone y ${num(d.destinatarios.android)} Android`,
+          form,
+        );
+      }
+
+      function historialAvisos(lista) {
+        const linea = (a) =>
+          [
+            fechaHora(a.creado),
+            plural(a.aceptados, 'enviado', 'enviados'),
+            a.errores ? `${num(a.errores)} con error` : null,
+            a.destino && a.destino.fecha
+              ? FECHAS_ESPECIALES[a.destino.fecha] || a.destino.fecha
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · ');
+        return tarjeta(
+          'Enviados',
+          'Los últimos 20',
+          lista && lista.length
+            ? el(
+                'div',
+                { class: 'avisos-lista' },
+                ...lista.map((a) =>
+                  el(
+                    'div',
+                    { class: 'aviso-preview' },
+                    el('span', { class: 'app', text: linea(a) }),
+                    el('strong', { text: a.titulo }),
+                    el('span', { text: a.cuerpo }),
+                  ),
+                ),
+              )
+            : vacio('Todavía no se mandó ningún aviso.'),
         );
       }
 
