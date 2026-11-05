@@ -1280,7 +1280,7 @@
               d.entorno === 'produccion'
                 ? 'Descargas en cada tienda desde que salió, y cuántas abrieron la app'
                 : 'Instalaciones de la app de pruebas que abrieron la app',
-              contadorInstalaciones(d.plataformas, d.tiendas),
+              contadorInstalaciones(d.plataformas, d.tiendas, d.primerasAperturas),
             ),
             tarjeta(
               'Por plataforma',
@@ -1987,7 +1987,11 @@
       // activadas: las descargas exactas las dan App Store Connect y Google Play Console.
       // Con las descargas de las tiendas (22/10/2026): el número grande es cuántos la bajaron
       // según Apple y Google, y abajo cuántos de esos abrieron la app y aceptaron los términos.
-      function contadorInstalaciones(filas, tiendas) {
+      // Con las primeras aperturas por día (05/11/2026): el reporte de Google llega con ~3 días de
+      // atraso y la consola no tiene API, así que los días que la tienda todavía no informó se
+      // completan con las instalaciones que abrieron la app por primera vez (estimadas), y "la
+      // abrieron" se compara contra las descargas solo hasta el último día informado.
+      function contadorInstalaciones(filas, tiendas, primeras) {
         const total = (filas || []).filter((f) => f.periodo === 'total');
         if (!total.length)
           return vacio('No disponible todavía: falta aplicar la migración del contador.');
@@ -2018,37 +2022,64 @@
               suma ? porcentaje(Math.round((de('android') / suma) * 100)) : '—',
             ),
           );
+        const soloDia = (iso) => String(iso || '').slice(0, 10);
         const bajaron = (p) =>
           tiendas
             .filter((f) => !p || f.plataforma === p)
             .reduce((a, f) => a + Number(f.descargas || 0), 0);
         const hasta = (p) =>
-          tiendas.filter((f) => f.plataforma === p).reduce((m, f) => (f.dia > m ? f.dia : m), '');
-        const nota = (abrieron, descargas) =>
-          `${num(abrieron)} la abrieron` +
-          (descargas ? ` (${porcentaje(Math.round((abrieron / descargas) * 100))})` : '');
+          tiendas
+            .filter((f) => f.plataforma === p)
+            .reduce((m, f) => (soloDia(f.dia) > m ? soloDia(f.dia) : m), '');
+        const conPrimeras = Array.isArray(primeras) && primeras.length > 0;
+        // Primeras aperturas de una plataforma, hasta el último día informado o después.
+        const aperturas = (p, despues) =>
+          conPrimeras
+            ? primeras
+                .filter((f) => f.plataforma === p && soloDia(f.dia) > hasta(p) === despues)
+                .reduce((a, f) => a + Number(f.instalaciones || 0), 0)
+            : 0;
+        const pct = (parte, todo) =>
+          todo ? ` (${porcentaje(Math.round((parte / todo) * 100))})` : '';
         const dia = (iso) => (iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '—');
         // Mientras una tienda no informa (Google tarda en habilitar el acceso), esa plataforma
         // muestra las que abrieron la app, para no poner un 0 que no es real.
         const hay = (p) => tiendas.some((f) => f.plataforma === p);
-        const valor = (p) => (hay(p) ? bajaron(p) : de(p));
+        const estimadas = (p) => (hay(p) ? aperturas(p, true) : 0);
+        const valor = (p) => (hay(p) ? bajaron(p) + estimadas(p) : de(p));
+        // Sin la vista de primeras aperturas, como antes: todas las que abrieron contra lo informado.
+        const abrieronHasta = (p) => (conPrimeras ? aperturas(p, false) : de(p));
         const tienda = { ios: 'App Store', android: 'Google Play' };
-        const plataforma = (etiqueta, p) =>
-          item(
-            etiqueta,
-            valor(p),
-            hay(p)
-              ? nota(de(p), bajaron(p))
-              : `Abrieron la app (${tienda[p]} todavía no informa descargas)`,
-          );
+        const notaPlataforma = (p) => {
+          if (!hay(p)) return `Abrieron la app (${tienda[p]} todavía no informa descargas)`;
+          const base =
+            `${num(abrieronHasta(p))} la abrieron` +
+            (conPrimeras ? ` hasta el ${dia(hasta(p))}` : '') +
+            pct(abrieronHasta(p), bajaron(p));
+          return estimadas(p)
+            ? `${base}. ${num(bajaron(p))} informadas por ${tienda[p]} + ${num(estimadas(p))} estimadas después del ${dia(hasta(p))}`
+            : base;
+        };
+        const plataforma = (etiqueta, p) => item(etiqueta, valor(p), notaPlataforma(p));
         const todas = valor('ios') + valor('android');
+        const abrieronInformadas = ['ios', 'android']
+          .filter(hay)
+          .reduce((a, p) => a + abrieronHasta(p), 0);
+        const informadas = bajaron('ios') + bajaron('android');
         return el(
           'div',
           {},
           el(
             'div',
             { class: 'grid g3 contador' },
-            item('Descargas', todas, nota(suma, todas)),
+            item(
+              'Descargas',
+              todas,
+              `${num(suma)} la abrieron` +
+                (conPrimeras
+                  ? `; hasta lo informado, ${num(abrieronInformadas)}${pct(abrieronInformadas, informadas)}`
+                  : pct(suma, todas)),
+            ),
             plataforma('iPhone', 'ios'),
             plataforma('Android', 'android'),
           ),
@@ -2056,14 +2087,17 @@
             class: 'kpi-note',
             style: 'margin-top:10px',
             text:
-              'Descargas: lo que informan App Store (primeras descargas) y Google Play (usuarios nuevos), ' +
-              'con datos hasta el ' +
+              'Descargas: lo que informan App Store (primeras descargas) y Google Play (dispositivos nuevos, ' +
+              'sin la prueba cerrada de octubre), con datos hasta el ' +
               ['ios', 'android']
                 .filter(hay)
                 .map((p) => `${dia(hasta(p))} en ${p === 'ios' ? 'iPhone' : 'Android'}`)
                 .join(' y el ') +
-              '. ' +
-              '"La abrieron": abrieron la app y aceptaron los términos.',
+              (conPrimeras
+                ? '; los días que la tienda todavía no informó se estiman con las instalaciones que abrieron la app por primera vez. '
+                : '. ') +
+              '"La abrieron": abrieron la app y aceptaron los términos' +
+              (conPrimeras ? ', hasta el mismo día que informó la tienda.' : '.'),
           }),
         );
       }
@@ -3018,10 +3052,19 @@
             { periodo: 'total', plataforma: 'sin_dato', instalaciones: 900 },
           ],
           tiendas: [
-            { dia: hace(2), plataforma: 'ios', descargas: 7400, redescargas: 300 },
-            { dia: hace(1), plataforma: 'ios', descargas: 5600, redescargas: 210 },
-            { dia: hace(2), plataforma: 'android', descargas: 15800, redescargas: null },
-            { dia: hace(1), plataforma: 'android', descargas: 11200, redescargas: null },
+            { dia: hace(4), plataforma: 'ios', descargas: 7400, redescargas: 300 },
+            { dia: hace(3), plataforma: 'ios', descargas: 5600, redescargas: 210 },
+            { dia: hace(5), plataforma: 'android', descargas: 15800, redescargas: null },
+            { dia: hace(4), plataforma: 'android', descargas: 11200, redescargas: null },
+          ],
+          primerasAperturas: [
+            { dia: hace(5), plataforma: 'android', instalaciones: 14100 },
+            { dia: hace(4), plataforma: 'ios', instalaciones: 6800 },
+            { dia: hace(4), plataforma: 'android', instalaciones: 10300 },
+            { dia: hace(3), plataforma: 'ios', instalaciones: 5100 },
+            { dia: hace(2), plataforma: 'ios', instalaciones: 4900 },
+            { dia: hace(2), plataforma: 'android', instalaciones: 9800 },
+            { dia: hace(1), plataforma: 'android', instalaciones: 8700 },
           ],
           salud: {
             desde: hace(5),
