@@ -1737,9 +1737,21 @@
         return cont;
       }
 
+      const PLATAFORMAS_AVISO = { '': 'Todos', android: 'Solo Android', ios: 'Solo iPhone' };
+
       function formularioAviso(d, recargar) {
-        const total = d.destinatarios.total;
         const nombre = AMBIENTES[ambiente].nombre;
+        const plataforma = el(
+          'select',
+          {},
+          ...Object.entries(PLATAFORMAS_AVISO).map(([v, t]) => {
+            const n = v ? d.destinatarios[v] : d.destinatarios.total;
+            return el('option', { value: v, text: `${t} (${num(n)})` });
+          }),
+        );
+        const totalElegido = () =>
+          plataforma.value ? d.destinatarios[plataforma.value] : d.destinatarios.total;
+        let total = totalElegido();
         const titulo = el('input', {
           maxlength: '65',
           placeholder: 'Último día del Cyber Monday 💻',
@@ -1760,6 +1772,7 @@
         const estado = el('div');
         const enviar = el('button', { type: 'submit', class: 'submit' });
         function actualizar() {
+          total = totalElegido();
           cuentaTitulo.textContent = `${titulo.value.length}/65`;
           cuentaCuerpo.textContent = `${cuerpo.value.length}/180`;
           prevTitulo.textContent = titulo.value || 'Título';
@@ -1772,6 +1785,7 @@
         }
         titulo.addEventListener('input', actualizar);
         cuerpo.addEventListener('input', actualizar);
+        plataforma.addEventListener('change', actualizar);
         async function mandar(e) {
           e.preventDefault();
           const ok = confirm(
@@ -1788,6 +1802,7 @@
                 titulo: titulo.value,
                 cuerpo: cuerpo.value,
                 fecha: destino.value,
+                plataforma: plataforma.value,
                 destinatarios: total,
               }),
             });
@@ -1806,6 +1821,7 @@
           { class: 'aviso-form', onsubmit: mandar },
           el('label', {}, el('span', {}, 'Título ', cuentaTitulo), titulo),
           el('label', {}, el('span', {}, 'Texto ', cuentaCuerpo), cuerpo),
+          el('label', {}, 'Le llega a', plataforma),
           el('label', {}, 'Al tocarlo abre', destino),
           el(
             'div',
@@ -1831,6 +1847,7 @@
             fechaHora(a.creado),
             plural(a.aceptados, 'enviado', 'enviados'),
             a.errores ? `${num(a.errores)} con error` : null,
+            a.destino && a.destino.plataforma ? PLATAFORMAS_AVISO[a.destino.plataforma] : null,
             a.destino && a.destino.fecha
               ? FECHAS_ESPECIALES[a.destino.fecha] || a.destino.fecha
               : null,
@@ -2550,7 +2567,15 @@
             'div',
             {},
             el('b', { class: 'tnum', text: num(total) }),
-            el('span', { text: 'Promos activas' }),
+            // Todas las vigentes, de cualquier día y también las de solo cuotas (18/11/2026).
+            el('span', { text: 'Promos vigentes' }),
+          ),
+          el(
+            'div',
+            {},
+            el('b', { class: 'tnum', text: s.promosHoy == null ? '—' : num(s.promosHoy) }),
+            // Las que se pueden usar hoy: el mismo número que "activos" en la app sin medios.
+            el('span', { text: 'Aplican hoy' }),
           ),
         );
 
