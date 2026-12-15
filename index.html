@@ -807,6 +807,85 @@
         padding: 10px 12px;
         font-size: 13px;
       }
+      /* máquina de Instagram (15/12/2026) */
+      .ig-dia {
+        display: grid;
+        gap: 12px;
+      }
+      .ig-piezas {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 16px;
+      }
+      .ig-pieza {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        overflow: hidden;
+        display: grid;
+        align-content: start;
+        background: var(--card);
+      }
+      .ig-pieza img {
+        width: 100%;
+        display: block;
+        background: var(--line-2);
+      }
+      .ig-pieza .ig-info {
+        padding: 12px;
+        display: grid;
+        gap: 8px;
+        font-size: 13px;
+      }
+      .ig-pieza textarea {
+        width: 100%;
+        font: inherit;
+        font-size: 13px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: var(--card);
+        color: var(--ink);
+        min-height: 120px;
+        resize: vertical;
+      }
+      .ig-acciones {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .ig-acciones .btn {
+        min-height: 44px;
+        flex: 1;
+        justify-content: center;
+      }
+      /* .btn es blanco sobre transparente para la barra de arriba: en la tarjeta va con borde. */
+      .ig-acciones .btn:not(.primary) {
+        color: var(--ink);
+        border-color: var(--line);
+      }
+      .ig-acciones .btn:not(.primary):hover {
+        background: var(--line-2);
+      }
+      .ig-estado {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 20px;
+        font-weight: 700;
+        font-size: 12px;
+        background: var(--line-2);
+      }
+      .ig-estado.aprobado,
+      .ig-estado.publicado {
+        background: #c9f3e1;
+        color: #0a4438;
+      }
+      .ig-estado.error {
+        background: #ffd9d6;
+        color: #7a1810;
+      }
+      .ig-estado.descartado {
+        text-decoration: line-through;
+      }
       .skeleton {
         height: 96px;
         border-radius: 12px;
@@ -955,6 +1034,7 @@
           <a href="#errores">Errores</a>
           <a href="#feedback">Feedback</a>
           <a href="#avisos">Avisos</a>
+          <a href="#instagram">Instagram</a>
         </div>
       </nav>
     </header>
@@ -975,11 +1055,13 @@
           nombre: 'Producción',
           api: 'https://pjyipjmjukuoasovpiug.supabase.co/functions/v1/panel-metricas?entorno=produccion',
           avisos: 'https://pjyipjmjukuoasovpiug.supabase.co/functions/v1/enviar-aviso',
+          instagram: 'https://pjyipjmjukuoasovpiug.supabase.co/functions/v1/contenido-instagram',
         },
         pruebas: {
           nombre: 'Pruebas',
           api: 'https://qrqohbppcbjnusgilgyg.supabase.co/functions/v1/panel-metricas?entorno=pruebas',
           avisos: 'https://qrqohbppcbjnusgilgyg.supabase.co/functions/v1/enviar-aviso',
+          instagram: 'https://qrqohbppcbjnusgilgyg.supabase.co/functions/v1/contenido-instagram',
         },
       };
       const KEY_AMBIENTE = 'ahorrar.panel.ambiente';
@@ -1380,6 +1462,17 @@
                 : 'Notificación a la app de pruebas: probalo acá antes de mandarlo en Producción',
             ),
             solapaAvisos(),
+          ),
+          solapa(
+            'instagram',
+            encabezado(
+              'instagram',
+              'Instagram',
+              ambiente === 'produccion'
+                ? 'Lo que armó la máquina: lo aprobado se publica solo a su hora en la cuenta de Ahorr-AR'
+                : 'Pruebas: lo aprobado acá no sale en la cuenta real',
+            ),
+            solapaInstagram(),
           ),
         );
         seguirSecciones(mantenerScroll);
@@ -1872,6 +1965,164 @@
                 ),
               )
             : vacio('Todavía no se mandó ningún aviso.'),
+        );
+      }
+
+      // ——— Instagram (15/12/2026): lo que armó la máquina cada madrugada. Nada se publica sin
+      // tocar Aprobar acá; la función publicar-instagram lo saca a su hora. ———
+
+      async function pedirInstagram(opciones = {}) {
+        const res = await fetch(AMBIENTES[ambiente].instagram, {
+          ...opciones,
+          headers: { 'x-panel-clave': leerClave(), 'Content-Type': 'application/json' },
+          cache: 'no-store',
+        });
+        const datos = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(datos.error || 'El servidor respondió ' + res.status);
+        return datos;
+      }
+
+      const TIPOS_IG = {
+        historia: 'Historia',
+        foto: 'Foto del feed',
+        carrusel: 'Carrusel',
+        reel: 'Reel',
+      };
+      const ESTADOS_IG = {
+        pendiente: 'Esperando tu OK',
+        aprobado: 'Aprobado: sale a su hora',
+        publicando: 'Publicando…',
+        publicado: 'Publicado',
+        descartado: 'Descartado',
+        error: 'No se pudo publicar',
+      };
+
+      function solapaInstagram() {
+        const cont = el('div', { class: 'ig-dia' }, el('div', { class: 'skeleton' }));
+        if (demo) {
+          cont.replaceChildren(tarjeta(null, null, vacio('En la demo no hay contenido.')));
+          return cont;
+        }
+        const mostrar = (d) => cont.replaceChildren(...diasInstagram(d.piezas, mostrar));
+        pedirInstagram()
+          .then(mostrar)
+          .catch((e) =>
+            cont.replaceChildren(
+              tarjeta(
+                null,
+                null,
+                el('div', { class: 'error-box', text: e.message || 'No se pudo cargar.' }),
+              ),
+            ),
+          );
+        return cont;
+      }
+
+      function diasInstagram(piezas, mostrar) {
+        if (!piezas || !piezas.length) {
+          return [
+            tarjeta(
+              null,
+              null,
+              vacio('Todavía no hay piezas: la máquina las arma cada madrugada.'),
+            ),
+          ];
+        }
+        const porDia = new Map();
+        for (const p of piezas) porDia.set(p.fecha, [...(porDia.get(p.fecha) || []), p]);
+        return [...porDia].map(([fecha, lista]) =>
+          tarjeta(
+            new Date(fecha + 'T12:00:00Z')
+              .toLocaleDateString('es-AR', {
+                weekday: 'long',
+                day: 'numeric',
+                month: 'long',
+                timeZone: 'UTC',
+              })
+              .replace(/^./, (c) => c.toUpperCase()),
+            plural(lista.length, 'pieza', 'piezas'),
+            el('div', { class: 'ig-piezas' }, ...lista.map((p) => piezaInstagram(p, mostrar))),
+          ),
+        );
+      }
+
+      function piezaInstagram(p, mostrar) {
+        const hora = new Date(p.publicar_en).toLocaleTimeString('es-AR', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23',
+          timeZone: 'America/Argentina/Buenos_Aires',
+        });
+        const estado = el('div');
+        const editable =
+          p.tipo !== 'historia' && ['pendiente', 'aprobado', 'error'].includes(p.estado);
+        const texto =
+          p.tipo === 'historia'
+            ? null
+            : el('textarea', { maxlength: '2200', 'aria-label': 'Texto de la publicación' });
+        if (texto) {
+          texto.value = p.texto || '';
+          texto.disabled = !editable;
+        }
+        const botones = [];
+        async function hacer(accion, boton) {
+          const cuerpo = { id: p.id };
+          if (accion) cuerpo.accion = accion;
+          if (texto && editable && texto.value.trim() !== (p.texto || '').trim())
+            cuerpo.texto = texto.value;
+          if (!cuerpo.accion && !cuerpo.texto) return;
+          botones.forEach((b) => (b.disabled = true));
+          boton.textContent = 'Guardando…';
+          try {
+            mostrar(await pedirInstagram({ method: 'POST', body: JSON.stringify(cuerpo) }));
+          } catch (err) {
+            estado.replaceChildren(el('div', { class: 'error-box', text: err.message }));
+            botones.forEach((b) => (b.disabled = false));
+          }
+        }
+        const boton = (etiqueta, clase, accion) => {
+          const b = el('button', { type: 'button', class: clase, text: etiqueta });
+          b.addEventListener('click', () => hacer(accion, b));
+          botones.push(b);
+          return b;
+        };
+        if (p.estado === 'pendiente' || p.estado === 'error') {
+          boton(p.estado === 'error' ? 'Reintentar' : 'Aprobar', 'btn primary', 'aprobar');
+          boton('Descartar', 'btn', 'descartar');
+        } else if (p.estado === 'aprobado') {
+          if (texto) boton('Guardar texto', 'btn', null);
+          boton('Volver a pendiente', 'btn', 'volver');
+          boton('Descartar', 'btn', 'descartar');
+        } else if (p.estado === 'descartado') {
+          boton('Volver a pendiente', 'btn', 'volver');
+        }
+        const filas = (p.detalle && p.detalle.filas) || [];
+        return el(
+          'div',
+          { class: 'ig-pieza' },
+          ...p.urls.map((u) =>
+            el(
+              'a',
+              { href: u, target: '_blank', rel: 'noopener' },
+              el('img', { src: u, alt: TIPOS_IG[p.tipo], loading: 'lazy' }),
+            ),
+          ),
+          el(
+            'div',
+            { class: 'ig-info' },
+            el('strong', { text: `${TIPOS_IG[p.tipo] || p.tipo} · ${hora}` }),
+            el('span', { class: 'ig-estado ' + p.estado, text: ESTADOS_IG[p.estado] || p.estado }),
+            p.error ? el('div', { class: 'error-box', text: p.error }) : null,
+            filas.length
+              ? el('span', {
+                  class: 'empty',
+                  text: filas.map((f) => `${f.merchant} ${f.percent}%`).join(' · '),
+                })
+              : null,
+            texto,
+            estado,
+            botones.length ? el('div', { class: 'ig-acciones' }, ...botones) : null,
+          ),
         );
       }
 
