@@ -825,10 +825,24 @@
         align-content: start;
         background: var(--card);
       }
-      .ig-pieza img {
+      .ig-pieza img,
+      .ig-pieza video {
         width: 100%;
         display: block;
         background: var(--line-2);
+      }
+      .ig-pieza video {
+        aspect-ratio: 9 / 16;
+        background: #000;
+      }
+      .ig-tira {
+        display: flex;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+      }
+      .ig-tira > a {
+        flex: 0 0 100%;
+        scroll-snap-align: start;
       }
       .ig-pieza .ig-info {
         padding: 12px;
@@ -2097,20 +2111,34 @@
           boton('Volver a pendiente', 'btn', 'volver');
         }
         const filas = (p.detalle && p.detalle.filas) || [];
+        const titulo = p.detalle && p.detalle.titulo && p.tipo === 'reel' ? p.detalle.titulo : null;
+        // Los videos (reels) se ven con su reproductor; el carrusel, en una tira que se desliza.
+        const medios = p.urls.map((u) =>
+          /\.mp4$/i.test(u)
+            ? el('video', {
+                src: u,
+                controls: '',
+                preload: 'metadata',
+                playsinline: '',
+                'aria-label': titulo || TIPOS_IG[p.tipo],
+              })
+            : el(
+                'a',
+                { href: u, target: '_blank', rel: 'noopener' },
+                el('img', { src: u, alt: TIPOS_IG[p.tipo], loading: 'lazy' }),
+              ),
+        );
         return el(
           'div',
           { class: 'ig-pieza' },
-          ...p.urls.map((u) =>
-            el(
-              'a',
-              { href: u, target: '_blank', rel: 'noopener' },
-              el('img', { src: u, alt: TIPOS_IG[p.tipo], loading: 'lazy' }),
-            ),
-          ),
+          medios.length > 1 ? el('div', { class: 'ig-tira' }, ...medios) : medios[0],
           el(
             'div',
             { class: 'ig-info' },
-            el('strong', { text: `${TIPOS_IG[p.tipo] || p.tipo} · ${hora}` }),
+            el('strong', {
+              text: `${TIPOS_IG[p.tipo] || p.tipo}${medios.length > 1 ? ` (${medios.length})` : ''} · ${hora}`,
+            }),
+            titulo ? el('span', { text: titulo }) : null,
             el('span', { class: 'ig-estado ' + p.estado, text: ESTADOS_IG[p.estado] || p.estado }),
             p.error ? el('div', { class: 'error-box', text: p.error }) : null,
             filas.length
